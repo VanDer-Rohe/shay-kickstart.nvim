@@ -102,8 +102,9 @@ vim.g.have_nerd_font = false
 vim.o.number = true
 -- You can also add relative line numbers, to help with jumping.
 --  Experiment for yourself to see if you like it!
--- vim.o.relativenumber = true
+vim.o.relativenumber = true
 
+vim.cmd 'highlight Cursor gui=reverse'
 -- Enable mouse mode, can be useful for resizing splits for example!
 vim.o.mouse = 'a'
 
@@ -123,6 +124,9 @@ vim.o.breakindent = true
 
 -- Save undo history
 vim.o.undofile = true
+vim.o.undodir = vim.fn.stdpath 'data' .. '/undo'
+-- Create undo directory if it doesn't exist
+vim.fn.mkdir(vim.o.undodir, 'p')
 
 -- Case-insensitive searching UNLESS \C or one or more capital letters in the search term
 vim.o.ignorecase = true
@@ -135,7 +139,7 @@ vim.o.signcolumn = 'yes'
 vim.o.updatetime = 250
 
 -- Decrease mapped sequence wait time
-vim.o.timeoutlen = 300
+vim.o.timeoutlen = 150
 
 -- Configure how new splits should be opened
 vim.o.splitright = true
@@ -150,7 +154,7 @@ vim.o.splitbelow = true
 --   See `:help lua-options`
 --   and `:help lua-options-guide`
 vim.o.list = true
-vim.opt.listchars = { tab = '» ', trail = '·', nbsp = '␣' }
+vim.opt.listchars = { trail = '·', nbsp = '␣' }
 
 -- Preview substitutions live, as you type!
 vim.o.inccommand = 'split'
@@ -159,18 +163,35 @@ vim.o.inccommand = 'split'
 vim.o.cursorline = true
 
 -- Minimal number of screen lines to keep above and below the cursor.
-vim.o.scrolloff = 10
+vim.o.scrolloff = 13
 
 -- if performing an operation that would fail due to unsaved changes in the buffer (like `:q`),
 -- instead raise a dialog asking if you wish to save the current file(s)
 -- See `:help 'confirm'`
 vim.o.confirm = true
 
+-- NOTE: text wrapping
+
+vim.opt.textwidth = 0
+vim.opt.wrap = false
+vim.opt.formatoptions:remove 't'
+
 -- [[ Basic Keymaps ]]
 --  See `:help vim.keymap.set()`
-
 -- Clear highlights on search when pressing <Esc> in normal mode
---  See `:help hlsearch`
+vim.keymap.set('x', 'p', '"rdP', { noremap = true, silent = true })
+-- NOTE: my configs
+
+--
+-- NOTE: My keymaps
+
+-- enter visual block mode
+vim.keymap.set('i', 'jk', '<Esc>', { noremap = true, silent = true })
+vim.keymap.set('t', 'jk', [[<C-\><C-n>]], { noremap = true, silent = true })
+vim.keymap.set('t', '<C-n>', '<Down>', { noremap = true, silent = true })
+vim.keymap.set('t', '<C-p>', '<Up>', { noremap = true, silent = true })
+vim.keymap.set('n', '<leader>pv', vim.cmd.Ex)
+-- See `:help hlsearch`
 vim.keymap.set('n', '<Esc>', '<cmd>nohlsearch<CR>')
 
 -- Diagnostic keymaps
@@ -248,7 +269,6 @@ rtp:prepend(lazypath)
 require('lazy').setup({
   -- NOTE: Plugins can be added with a link (or for a github repo: 'owner/repo' link).
   'NMAC427/guess-indent.nvim', -- Detect tabstop and shiftwidth automatically
-
   -- NOTE: Plugins can also be added by using a table,
   -- with the first argument being the link and the following
   -- keys can be used to configure plugin behavior/loading/etc.
@@ -271,6 +291,18 @@ require('lazy').setup({
   -- options to `gitsigns.nvim`.
   --
   -- See `:help gitsigns` to understand what the configuration keys do
+
+  {
+    'kdheepak/lazygit.nvim',
+    cmd = 'LazyGit',
+    keys = {
+      { '<leader>gg', '<cmd>LazyGit<cr>', desc = 'Open LazyGit' },
+    },
+    dependencies = {
+      'nvim-lua/plenary.nvim',
+    },
+  },
+
   { -- Adds git related signs to the gutter, as well as utilities for managing changes
     'lewis6991/gitsigns.nvim',
     opts = {
@@ -280,6 +312,36 @@ require('lazy').setup({
         delete = { text = '_' },
         topdelete = { text = '‾' },
         changedelete = { text = '~' },
+      },
+    },
+  },
+
+  {
+    'mbbill/undotree',
+    keys = {
+      { '<leader>u', '<cmd>UndotreeToggle<cr>', desc = 'Toggle UndoTree' },
+    },
+    config = function()
+      vim.g.undotree_SetFocusWhenToggle = 1
+      -- Set the diff command to use Git's diff on Windows
+      vim.g.undotree_DiffCommand = 'C:\\Program Files\\Git\\usr\\bin\\diff.exe'
+    end,
+  },
+  -- Terminal keymap config
+  {
+    'akinsho/toggleterm.nvim',
+    version = '*',
+    opts = {
+      direction = 'float',
+      insert_mappings = false,
+      terminal_mappings = false,
+    },
+    keys = {
+      {
+        '<C-\\>',
+        '<cmd>ToggleTerm direction=float<CR>',
+        mode = { 'n', 't' },
+        desc = 'Toggle floating terminal',
       },
     },
   },
@@ -304,7 +366,7 @@ require('lazy').setup({
     opts = {
       -- delay between pressing a key and opening which-key (milliseconds)
       -- this setting is independent of vim.o.timeoutlen
-      delay = 0,
+      delay = 180,
       icons = {
         -- set icon mappings to true if you have a Nerd Font
         mappings = vim.g.have_nerd_font,
@@ -407,11 +469,15 @@ require('lazy').setup({
         -- You can put your default mappings / updates / etc. in here
         --  All the info you're looking for is in `:help telescope.setup()`
         --
-        -- defaults = {
-        --   mappings = {
-        --     i = { ['<c-enter>'] = 'to_fuzzy_refine' },
-        --   },
-        -- },
+        defaults = {
+          path_display = { 'smart' },
+          mappings = {
+            n = {
+              ['q'] = require('telescope.actions').close,
+            },
+            -- i = { ['<c-enter>'] = 'to_fuzzy_refine' },
+          },
+        },
         -- pickers = {}
         extensions = {
           ['ui-select'] = {
@@ -423,6 +489,8 @@ require('lazy').setup({
       -- Enable Telescope extensions if they are installed
       pcall(require('telescope').load_extension, 'fzf')
       pcall(require('telescope').load_extension, 'ui-select')
+
+      -- NOTE: Telescope keymaps rempas
 
       -- See `:help telescope.builtin`
       local builtin = require 'telescope.builtin'
@@ -493,6 +561,41 @@ require('lazy').setup({
       'saghen/blink.cmp',
     },
     config = function()
+      -- Diagnostic Config with Toggle Support
+      -- See :help vim.diagnostic.Opts
+
+      -- Global state for diagnostic virtual text
+      local diagnostics_active = true
+
+      -- Function to apply diagnostic config based on current state
+      local function apply_diagnostic_config()
+        vim.diagnostic.config {
+          severity_sort = true,
+          float = { border = 'rounded', source = 'if_many' },
+          underline = diagnostics_active and { severity = vim.diagnostic.severity.ERROR } or false,
+          signs = vim.g.have_nerd_font and {
+            text = {
+              [vim.diagnostic.severity.ERROR] = '󰅚 ',
+              [vim.diagnostic.severity.WARN] = '󰀪 ',
+              [vim.diagnostic.severity.INFO] = '󰋽 ',
+              [vim.diagnostic.severity.HINT] = '󰌶 ',
+            },
+          } or {},
+          virtual_text = diagnostics_active and {
+            source = 'if_many',
+            spacing = 2,
+            format = function(diagnostic)
+              local diagnostic_message = {
+                [vim.diagnostic.severity.ERROR] = diagnostic.message,
+                [vim.diagnostic.severity.WARN] = diagnostic.message,
+                [vim.diagnostic.severity.INFO] = diagnostic.message,
+                [vim.diagnostic.severity.HINT] = diagnostic.message,
+              }
+              return diagnostic_message[diagnostic.severity]
+            end,
+          } or false,
+        }
+      end
       -- Brief aside: **What is LSP?**
       --
       -- LSP is an initialism you've probably heard, but might not understand what it is.
@@ -529,6 +632,9 @@ require('lazy').setup({
           -- to define small helper and utility functions so you don't have to repeat yourself.
           --
           -- In this case, we create a function that lets us more easily define mappings specific
+
+          apply_diagnostic_config()
+
           -- for LSP related items. It sets the mode, buffer and description for us each time.
           local map = function(keys, func, desc, mode)
             mode = mode or 'n'
@@ -626,35 +732,24 @@ require('lazy').setup({
         end,
       })
 
-      -- Diagnostic Config
-      -- See :help vim.diagnostic.Opts
-      vim.diagnostic.config {
-        severity_sort = true,
-        float = { border = 'rounded', source = 'if_many' },
-        underline = { severity = vim.diagnostic.severity.ERROR },
-        signs = vim.g.have_nerd_font and {
-          text = {
-            [vim.diagnostic.severity.ERROR] = '󰅚 ',
-            [vim.diagnostic.severity.WARN] = '󰀪 ',
-            [vim.diagnostic.severity.INFO] = '󰋽 ',
-            [vim.diagnostic.severity.HINT] = '󰌶 ',
-          },
-        } or {},
-        virtual_text = {
-          source = 'if_many',
-          spacing = 2,
-          format = function(diagnostic)
-            local diagnostic_message = {
-              [vim.diagnostic.severity.ERROR] = diagnostic.message,
-              [vim.diagnostic.severity.WARN] = diagnostic.message,
-              [vim.diagnostic.severity.INFO] = diagnostic.message,
-              [vim.diagnostic.severity.HINT] = diagnostic.message,
-            }
-            return diagnostic_message[diagnostic.severity]
-          end,
-        },
-      }
+      -- NOTE: VS Code Python interpreter resolver
 
+      -- VS Code Python interpreter resolver
+      local python_utils = require 'utils.python'
+      python_utils.setup_lsp_integration()
+      python_utils.create_show_interpreter_command()
+      -- End of python config
+      --
+      -- See :help vim.diagnostic.Opts
+      --
+      -- Function to apply diagnostic config based on current state
+
+      -- Toggle keymap
+      vim.keymap.set('n', '<leader>td', function()
+        diagnostics_active = not diagnostics_active
+        apply_diagnostic_config()
+        print('Diagnostics virtual text: ' .. (diagnostics_active and 'ON' or 'OFF'))
+      end, { desc = '[T]oggle [D]iagnostic virtual text' })
       -- LSP servers and clients are able to communicate to each other what features they support.
       --  By default, Neovim doesn't support everything that is in the LSP specification.
       --  When you add blink.cmp, luasnip, etc. Neovim now has *more* capabilities.
@@ -673,7 +768,43 @@ require('lazy').setup({
       local servers = {
         -- clangd = {},
         -- gopls = {},
-        -- pyright = {},
+
+        -- basedpyright = {
+        --   settings = {
+        --     python = {
+        --       -- optional if you resolve interpreter elsewhere
+        --       analysis = {
+        --         typeCheckingMode = 'basic', -- "off" | "basic" | "standard" | "strict"
+        --         autoImportCompletions = true,
+        --         autoSearchPaths = true,
+        --         useLibraryCodeForTypes = true,
+        --         diagnosticMode = 'workspace',
+        --       },
+        --     },
+        --   },
+        -- },
+        pyright = {
+          settings = {
+            python = {
+              -- optional if you resolve interpreter elsewhere
+              analysis = {
+                typeCheckingMode = 'basic', -- "off" | "basic" | "standard" | "strict"
+                autoImportCompletions = true,
+                autoSearchPaths = true,
+                useLibraryCodeForTypes = true,
+                diagnosticMode = 'workspace',
+              },
+            },
+          },
+        },
+
+        ruff = {
+          on_attach = function(client, _)
+            -- Let Pyright own hover; Ruff is diagnostics/quick-fixes only
+            client.server_capabilities.hoverProvider = false
+          end,
+        },
+
         -- rust_analyzer = {},
         -- ... etc. See `:help lspconfig-all` for a list of all the pre-configured LSPs
         --
@@ -698,6 +829,10 @@ require('lazy').setup({
             },
           },
         },
+
+        -- NOTE: cspell-lsp removed due to Windows file path bug
+        -- See: https://github.com/vlabo/cspell-lsp/issues
+        -- Spell checking is still available via <leader>cs manual trigger
       }
 
       -- Ensure the servers and tools above are installed
@@ -716,12 +851,15 @@ require('lazy').setup({
       local ensure_installed = vim.tbl_keys(servers or {})
       vim.list_extend(ensure_installed, {
         'stylua', -- Used to format Lua code
+        'black',
+        'isort',
+        -- NOTE: cspell-lsp removed - has Windows file path bug
       })
       require('mason-tool-installer').setup { ensure_installed = ensure_installed }
 
       require('mason-lspconfig').setup {
-        ensure_installed = {}, -- explicitly set to an empty table (Kickstart populates installs via mason-tool-installer)
-        automatic_installation = false,
+        ensure_installed = { 'pyright', 'ruff', 'lua_ls' }, -- cspell removed (Windows bug)
+        automatic_installation = true,
         handlers = {
           function(server_name)
             local server = servers[server_name] or {}
@@ -751,12 +889,12 @@ require('lazy').setup({
       },
     },
     opts = {
-      notify_on_error = false,
+      notify_on_error = true,
       format_on_save = function(bufnr)
         -- Disable "format_on_save lsp_fallback" for languages that don't
         -- have a well standardized coding style. You can add additional
         -- languages here or re-enable it for the disabled ones.
-        local disable_filetypes = { c = true, cpp = true }
+        local disable_filetypes = { python = true, c = true, cpp = true, yaml = true, json = false, gherkin = false }
         if disable_filetypes[vim.bo[bufnr].filetype] then
           return nil
         else
@@ -769,7 +907,14 @@ require('lazy').setup({
       formatters_by_ft = {
         lua = { 'stylua' },
         -- Conform can also run multiple formatters sequentially
-        -- python = { "isort", "black" },
+        python = { 'isort', 'black' },
+        -- YAML / JSON / Markdown (pick the first that exists)
+        yaml = { 'prettierd', 'prettier', 'yamlfmt', stop_after_first = true },
+        json = { 'prettierd', 'prettier', 'jq', stop_after_first = true },
+        jsonc = { 'prettierd', 'prettier', stop_after_first = true },
+        markdown = { 'prettierd', 'prettier', 'mdformat', stop_after_first = true },
+        -- (Optional) MDX support if you use it:
+        mdx = { 'prettierd', 'prettier', stop_after_first = true },
         --
         -- You can use 'stop_after_first' to run the first available formatter from the list
         -- javascript = { "prettierd", "prettier", stop_after_first = true },
@@ -832,11 +977,11 @@ require('lazy').setup({
         -- <c-space>: Open menu or open docs if already open
         -- <c-n>/<c-p> or <up>/<down>: Select next/previous item
         -- <c-e>: Hide menu
-        -- <c-k>: Toggle signature help
+        -- <lc-k>: Toggle signature help
+
         --
         -- See :h blink-cmp-config-keymap for defining your own keymap
         preset = 'default',
-
         -- For more advanced Luasnip keymaps (e.g. selecting choice nodes, expansion) see:
         --    https://github.com/L3MON4D3/LuaSnip?tab=readme-ov-file#keymaps
       },
@@ -857,6 +1002,11 @@ require('lazy').setup({
         default = { 'lsp', 'path', 'snippets', 'lazydev' },
         providers = {
           lazydev = { module = 'lazydev.integrations.blink', score_offset = 100 },
+          spell = {
+            name = 'Spell',
+            module = 'custom.blink-spell-source',
+            score_offset = 85,
+          },
         },
       },
 
@@ -871,33 +1021,63 @@ require('lazy').setup({
       -- See :h blink-cmp-config-fuzzy for more information
       fuzzy = { implementation = 'lua' },
 
-      -- Shows a signature help window while you type arguments for a function
-      signature = { enabled = true },
+      -- shows a signature help window while you type arguments for a function
+      -- sgnature = { enabled = true },
     },
   },
-
-  { -- You can easily change to a different colorscheme.
-    -- Change the name of the colorscheme plugin below, and then
-    -- change the command in the config to whatever the name of that colorscheme is.
-    --
-    -- If you want to see what colorschemes are already installed, you can use `:Telescope colorscheme`.
-    'folke/tokyonight.nvim',
-    priority = 1000, -- Make sure to load this before all the other start plugins.
+  -- Add this with your other plugins
+  {
+    'loctvl842/monokai-pro.nvim',
+    priority = 1000,
     config = function()
-      ---@diagnostic disable-next-line: missing-fields
-      require('tokyonight').setup {
+      require('monokai-pro').setup {
+        transparent_background = false,
+        terminal_colors = true,
+        devicons = true, -- highlight the icons of `nvim-web-devicons`
         styles = {
-          comments = { italic = false }, -- Disable italics in comments
+          comment = { italic = false },
+          keyword = { italic = false }, -- any other style you want to disable italics
+          type = { italic = false },
+          storageclass = { italic = false },
+          structure = { italic = false },
+          parameter = { italic = false },
+          annotation = { italic = false },
+          tag_attribute = { italic = false },
         },
+        filter = 'pro', -- classic | octagon | pro | machine | ristretto | spectrum
+        -- Enable this to disable setting the background color
+        day_night = {
+          enable = false,
+        },
+        -- Your own override colors
+        override = function(colors)
+          return {}
+        end,
       }
-
-      -- Load the colorscheme here.
-      -- Like many other themes, this one has different styles, and you could load
-      -- any other, such as 'tokyonight-storm', 'tokyonight-moon', or 'tokyonight-day'.
-      vim.cmd.colorscheme 'tokyonight-night'
+      vim.cmd.colorscheme 'monokai-pro'
     end,
   },
-
+  -- { -- You can easily change to a different colorscheme.
+  --   -- Change the name of the colorscheme plugin below, and then
+  --   -- change the command in the config to whatever the name of that colorscheme is.
+  --   --
+  --   -- If you want to see what colorschemes are already installed, you can use `:Telescope colorscheme`.
+  --   'folke/tokyonight.nvim',
+  --   priority = 1000, -- Make sure to load this before all the other start plugins.
+  --   config = function()
+  --     ---@diagnostic disable-next-line: missing-fields
+  --     require('tokyonight').setup {
+  --       styles = {
+  --         comments = { italic = false }, -- Disable italics in comments
+  --       },
+  --     }
+  --
+  --     -- Load the colorscheme here.
+  --     -- Like many other themes, this one has different styles, and you could load
+  --     -- any other, such as 'tokyonight-storm', 'tokyonight-moon', or 'tokyonight-day'.
+  --     vim.cmd.colorscheme 'tokyonight'
+  --   end,
+  -- },
   -- Highlight todo, notes, etc in comments
   { 'folke/todo-comments.nvim', event = 'VimEnter', dependencies = { 'nvim-lua/plenary.nvim' }, opts = { signs = false } },
 
@@ -944,7 +1124,7 @@ require('lazy').setup({
     main = 'nvim-treesitter.configs', -- Sets main module to use for opts
     -- [[ Configure Treesitter ]] See `:help nvim-treesitter`
     opts = {
-      ensure_installed = { 'bash', 'c', 'diff', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc' },
+      ensure_installed = { 'python', 'bash', 'c', 'diff', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc' },
       -- Autoinstall languages that are not installed
       auto_install = true,
       highlight = {
@@ -973,7 +1153,7 @@ require('lazy').setup({
   --  Here are some example plugins that I've included in the Kickstart repository.
   --  Uncomment any of the lines below to enable them (you will need to restart nvim).
   --
-  -- require 'kickstart.plugins.debug',
+  require 'kickstart.plugins.debug',
   -- require 'kickstart.plugins.indent_line',
   -- require 'kickstart.plugins.lint',
   -- require 'kickstart.plugins.autopairs',
@@ -984,7 +1164,49 @@ require('lazy').setup({
   --    This is the easiest way to modularize your config.
   --
   --  Uncomment the following line and add your plugins to `lua/custom/plugins/*.lua` to get going.
-  -- { import = 'custom.plugins' },
+  --
+  -- ============================================================================
+  -- CLAUDE CODE PLUGIN CONFIGURATION
+  -- ============================================================================
+  -- You have TWO Claude Code plugins installed:
+  --
+  -- 1. coder/claudecode.nvim (Official)
+  --    Location: lua/custom/plugins/claude/coder-claudecode.lua
+  --    - WebSocket-based integration
+  --    - More features: diff support, send selection, etc.
+  --    - Requires: folke/snacks.nvim
+  --
+  -- 2. greggh/claude-code.nvim (Community)
+  --    Location: lua/custom/plugins/claude/greggh-claude-code.lua
+  --    - Simpler terminal integration
+  --    - Conversation history features
+  --    - Requires: plenary.nvim
+  --
+  -- TO SWITCH BETWEEN PLUGINS:
+  -- Open the plugin file you want to disable and change:
+  --   enabled = true,  →  enabled = false,
+  --
+  -- Only enable ONE plugin at a time to avoid conflicts!
+  --
+  -- KEYMAPS (centralized in lua/custom/plugins/claude/keymaps.lua):
+  --   <leader>ac - Toggle Claude Code
+  --   <leader>af - Focus Claude (coder plugin only)
+  --   <leader>as - Send selection to Claude (coder plugin only)
+  --   <leader>aA - Accept changes (coder plugin only)
+  --   <leader>aD - Reject changes (coder plugin only)
+  --   <leader>aR - Resume/Continue conversation (greggh plugin only)
+  --   <leader>ar - Resume with picker (greggh plugin only)
+  --   <leader>aV - Verbose mode (greggh plugin only)
+  --
+  -- See lua/custom/plugins/claude/keymaps.lua for full keymap list
+  -- ============================================================================
+  { import = 'custom.plugins.harpoon' },
+  -- { import = 'custom.plugins.opencode' },
+  { import = 'custom.spell.none-ls' },
+  { import = 'custom.plugins.copilot' },
+  -- { import = 'custom.plugins.claude' },
+  { import = 'kickstart.plugins' },
+
   --
   -- For additional information with loading, sourcing and examples see `:help lazy.nvim-🔌-plugin-spec`
   -- Or use telescope!

@@ -1,15 +1,10 @@
 -- debug.lua
 --
 -- Shows how to use the DAP plugin to debug your code.
---
--- Primarily focused on configuring the debugger for Go, but can
--- be extended to other languages as well. That's why it's called
--- kickstart.nvim and not kitchen-sink.nvim ;)
+-- Configured for Python debugging with debugpy
 
 return {
-  -- NOTE: Yes, you can install new plugins here!
   'mfussenegger/nvim-dap',
-  -- NOTE: And you can specify dependencies as well
   dependencies = {
     -- Creates a beautiful debugger UI
     'rcarriga/nvim-dap-ui',
@@ -21,18 +16,11 @@ return {
     'mason-org/mason.nvim',
     'jay-babu/mason-nvim-dap.nvim',
 
-    -- Add your own debuggers here
-    'leoluz/nvim-dap-go',
+    -- Python specific debug adapter
+    'mfussenegger/nvim-dap-python',
   },
   keys = {
     -- Basic debugging keymaps, feel free to change to your liking!
-    {
-      '<F5>',
-      function()
-        require('dap').continue()
-      end,
-      desc = 'Debug: Start/Continue',
-    },
     {
       '<F1>',
       function()
@@ -53,6 +41,41 @@ return {
         require('dap').step_out()
       end,
       desc = 'Debug: Step Out',
+    },
+    {
+      '<F4>',
+      function()
+        require('dap').step_back()
+      end,
+      desc = 'Debug: Run Last',
+    },
+    {
+      '<F5>',
+      function()
+        require('dap').continue()
+      end,
+      desc = 'Debug: Start/Continue',
+    },
+    {
+      '<F6>',
+      function()
+        require('dap').run_last()
+      end,
+      desc = 'Debug: Run Last',
+    },
+    {
+      '<F9>',
+      function()
+        require('dap').disconnect()
+      end,
+      desc = 'Debug: Terminate',
+    },
+    {
+      '<F8>',
+      function()
+        require('dap').terminate()
+      end,
+      desc = 'Debug: Terminate',
     },
     {
       '<leader>b',
@@ -76,6 +99,21 @@ return {
       end,
       desc = 'Debug: See last session result.',
     },
+    -- Python specific
+    {
+      '<leader>dpm',
+      function()
+        require('dap-python').test_method()
+      end,
+      desc = 'Debug: Run Python Test Method',
+    },
+    {
+      '<leader>dpc',
+      function()
+        require('dap-python').test_class()
+      end,
+      desc = 'Debug: Run Python Test Class',
+    },
   },
   config = function()
     local dap = require 'dap'
@@ -90,11 +128,9 @@ return {
       -- see mason-nvim-dap README for more information
       handlers = {},
 
-      -- You'll need to check that you have the required things installed
-      -- online, please don't ask me how to install them :)
       ensure_installed = {
-        -- Update this to ensure that you have the debuggers for the langs you want
-        'delve',
+        -- Python debugger
+        'debugpy',
       },
     }
 
@@ -102,46 +138,225 @@ return {
     -- For more information, see |:help nvim-dap-ui|
     dapui.setup {
       -- Set icons to characters that are more likely to work in every terminal.
-      --    Feel free to remove or use ones that you like more! :)
-      --    Don't feel like these are good choices.
       icons = { expanded = '▾', collapsed = '▸', current_frame = '*' },
       controls = {
         icons = {
-          pause = '⏸',
+          pause = '⏸  : F5',
           play = '▶',
-          step_into = '⏎',
-          step_over = '⏭',
-          step_out = '⏮',
-          step_back = 'b',
-          run_last = '▶▶',
-          terminate = '⏹',
-          disconnect = '⏏',
+          step_into = '⏎ : F1',
+          step_over = '⏭  : F2',
+          step_out = '⏮  : F3',
+          step_back = 'Step Back : F4',
+          run_last = '▶▶ : F6',
+          terminate = '⏹  : F8',
+          disconnect = '⏏  : F9',
         },
       },
     }
-
-    -- Change breakpoint icons
-    -- vim.api.nvim_set_hl(0, 'DapBreak', { fg = '#e51400' })
-    -- vim.api.nvim_set_hl(0, 'DapStop', { fg = '#ffcc00' })
-    -- local breakpoint_icons = vim.g.have_nerd_font
-    --     and { Breakpoint = '', BreakpointCondition = '', BreakpointRejected = '', LogPoint = '', Stopped = '' }
-    --   or { Breakpoint = '●', BreakpointCondition = '⊜', BreakpointRejected = '⊘', LogPoint = '◆', Stopped = '⭔' }
-    -- for type, icon in pairs(breakpoint_icons) do
-    --   local tp = 'Dap' .. type
-    --   local hl = (type == 'Stopped') and 'DapStop' or 'DapBreak'
-    --   vim.fn.sign_define(tp, { text = icon, texthl = hl, numhl = hl })
-    -- end
 
     dap.listeners.after.event_initialized['dapui_config'] = dapui.open
     dap.listeners.before.event_terminated['dapui_config'] = dapui.close
     dap.listeners.before.event_exited['dapui_config'] = dapui.close
 
-    -- Install golang specific config
-    require('dap-go').setup {
-      delve = {
-        -- On Windows delve must be run attached or it crashes.
-        -- See https://github.com/leoluz/nvim-dap-go/blob/main/README.md#configuring
-        detached = vim.fn.has 'win32' == 0,
+    -- Python specific setup
+    local python_utils = require 'utils.python'
+    local mason_path = vim.fn.stdpath 'data' .. '/mason'
+
+    -- Use Mason's Python to run debugpy as the adapter
+    -- This is what runs the debug adapter server
+    local debugpy_host_python
+    if vim.fn.has 'win32' == 1 then
+      debugpy_host_python = mason_path .. '/packages/debugpy/venv/Scripts/python.exe'
+    else
+      debugpy_host_python = mason_path .. '/packages/debugpy/venv/bin/python'
+    end
+
+    -- Check if Mason's debugpy exists, otherwise fall back to project Python
+    if vim.fn.executable(debugpy_host_python) ~= 1 then
+      debugpy_host_python = python_utils.get_python_path(false)
+      if not debugpy_host_python then
+        vim.notify('No Python found for debugger!', vim.log.levels.ERROR)
+        return
+      end
+    end
+
+    -- Setup dap-python with the host Python (for running debugpy adapter)
+    require('dap-python').setup(debugpy_host_python)
+
+    -- Override the resolve_python function to use YOUR project's Python
+    -- This is what will actually run your code
+    require('dap-python').resolve_python = function()
+      local project_python = python_utils.get_python_path(false)
+      vim.notify('Debug session using: ' .. (project_python or 'default'), vim.log.levels.INFO)
+      return project_python
+    end
+
+    -- Custom debug configurations
+    -- These override the default configurations from dap-python
+    dap.configurations.python = {
+      {
+        -- Example 1: Launch current file
+        name = 'Launch current file',
+        type = 'python',
+        request = 'launch',
+        program = '${file}', -- This will run the current file
+        pythonPath = function()
+          dap.configurations.python = {
+            {
+              -- Example 1: Launch current file
+              name = 'Launch current file',
+              type = 'python',
+              request = 'launch',
+              program = '${file}', -- This will run the current file
+              pythonPath = function()
+                return python_utils.get_python_path(false)
+              end,
+              cwd = '${workspaceFolder}',
+              console = 'integratedTerminal',
+            },
+            {
+              -- Example 2: Launch with arguments
+              name = 'Launch with arguments',
+              type = 'python',
+              request = 'launch',
+              program = '${file}',
+              args = function()
+                local args = vim.fn.input 'Arguments: '
+                return vim.split(args, ' ')
+              end,
+              pythonPath = function()
+                return python_utils.get_python_path(false)
+              end,
+              cwd = '${workspaceFolder}',
+              console = 'integratedTerminal',
+            },
+            {
+              -- Example 3: Launch a specific module
+              name = 'Python: Module',
+              type = 'python',
+              request = 'launch',
+              module = function()
+                return vim.fn.input 'Module name: '
+              end,
+              pythonPath = function()
+                return python_utils.get_python_path(false)
+              end,
+              cwd = '${workspaceFolder}',
+              console = 'integratedTerminal',
+            },
+            {
+              -- Example 4: Attach to a running process
+              name = 'Attach to process',
+              type = 'python',
+              request = 'attach',
+              processId = require('dap.utils').pick_process,
+              pythonPath = function()
+                return python_utils.get_python_path(false)
+              end,
+            },
+            {
+              -- Example 5: Django server
+              name = 'Django',
+              type = 'python',
+              request = 'launch',
+              program = vim.fn.getcwd() .. '/manage.py',
+              args = { 'runserver', '--noreload' },
+              pythonPath = function()
+                return python_utils.get_python_path(false)
+              end,
+              django = true,
+              console = 'integratedTerminal',
+            },
+            {
+              -- Example 6: Flask application
+              name = 'Flask',
+              type = 'python',
+              request = 'launch',
+              module = 'flask',
+              env = {
+                FLASK_APP = 'app.py',
+                FLASK_DEBUG = '1',
+              },
+              args = { 'run', '--no-debugger', '--no-reload' },
+              pythonPath = function()
+                return python_utils.get_python_path(false)
+              end,
+              console = 'integratedTerminal',
+            },
+          }
+          return python_utils.get_python_path(false)
+        end,
+        cwd = '${workspaceFolder}',
+        console = 'integratedTerminal',
+      },
+      {
+        -- Example 2: Launch with arguments
+        name = 'Launch with arguments',
+        type = 'python',
+        request = 'launch',
+        program = '${file}',
+        args = function()
+          local args = vim.fn.input 'Arguments: '
+          return vim.split(args, ' ')
+        end,
+        pythonPath = function()
+          return python_utils.get_python_path(false)
+        end,
+        cwd = '${workspaceFolder}',
+        console = 'integratedTerminal',
+      },
+      {
+        -- Example 3: Launch a specific module
+        name = 'Python: Module',
+        type = 'python',
+        request = 'launch',
+        module = function()
+          return vim.fn.input 'Module name: '
+        end,
+        pythonPath = function()
+          return python_utils.get_python_path(false)
+        end,
+        cwd = '${workspaceFolder}',
+        console = 'integratedTerminal',
+      },
+      {
+        -- Example 4: Attach to a running process
+        name = 'Attach to process',
+        type = 'python',
+        request = 'attach',
+        processId = require('dap.utils').pick_process,
+        pythonPath = function()
+          return python_utils.get_python_path(false)
+        end,
+      },
+      {
+        -- Example 5: Django server
+        name = 'Django',
+        type = 'python',
+        request = 'launch',
+        program = vim.fn.getcwd() .. '/manage.py',
+        args = { 'runserver', '--noreload' },
+        pythonPath = function()
+          return python_utils.get_python_path(false)
+        end,
+        django = true,
+        console = 'integratedTerminal',
+      },
+      {
+        -- Example 6: Flask application
+        name = 'Flask',
+        type = 'python',
+        request = 'launch',
+        module = 'flask',
+        env = {
+          FLASK_APP = 'app.py',
+          FLASK_DEBUG = '1',
+        },
+        args = { 'run', '--no-debugger', '--no-reload' },
+        pythonPath = function()
+          return python_utils.get_python_path(false)
+        end,
+        console = 'integratedTerminal',
       },
     }
   end,

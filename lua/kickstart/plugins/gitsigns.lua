@@ -55,6 +55,66 @@ return {
         -- Toggles
         map('n', '<leader>tb', gitsigns.toggle_current_line_blame, { desc = '[T]oggle git show [b]lame line' })
         map('n', '<leader>tD', gitsigns.preview_hunk_inline, { desc = '[T]oggle git show [D]eleted' })
+
+        -- Branch diff keybinding with Telescope picker
+        map('n', '<leader>gd', function()
+          local telescope = require 'telescope.builtin'
+          local actions = require 'telescope.actions'
+          local action_state = require 'telescope.actions.state'
+
+          telescope.git_branches {
+            attach_mappings = function(prompt_bufnr, map_key)
+              actions.select_default:replace(function()
+                actions.close(prompt_bufnr)
+                local selection = action_state.get_selected_entry()
+                if not selection then
+                  return
+                end
+
+                local branch = selection.value
+
+                -- Get the file path relative to git repo root (handles slashes correctly)
+                local git_path_cmd = 'git ls-files --full-name ' .. vim.fn.shellescape(vim.fn.expand '%')
+                local relative_path = vim.fn.systemlist(git_path_cmd)[1]
+
+                if not relative_path or relative_path == '' then
+                  print 'Error: File is not tracked by git'
+                  return
+                end
+
+                -- Try to get the file from the selected branch
+                local cmd = string.format('git show %s:%s', branch, relative_path)
+                local output = vim.fn.systemlist(cmd)
+
+                -- If it failed and branch doesn't have 'origin/', try with origin/
+                if vim.v.shell_error ~= 0 and not branch:match '^origin/' then
+                  cmd = string.format('git show origin/%s:%s', branch, relative_path)
+                  output = vim.fn.systemlist(cmd)
+                end
+
+                if vim.v.shell_error ~= 0 then
+                  print('Error: Could not get file from ' .. branch)
+                  print('Command tried: ' .. cmd)
+                  return
+                end
+
+                vim.cmd 'vsplit'
+                local target_buf = vim.api.nvim_create_buf(false, true)
+                vim.api.nvim_win_set_buf(0, target_buf)
+                vim.api.nvim_buf_set_lines(target_buf, 0, -1, false, output)
+                vim.bo[target_buf].buftype = 'nofile'
+                vim.bo[target_buf].bufhidden = 'wipe'
+                vim.bo[target_buf].filetype = vim.bo[vim.fn.bufnr '#'].filetype
+                vim.api.nvim_buf_set_name(target_buf, string.format('[%s] %s', branch, relative_path))
+
+                vim.cmd 'diffthis'
+                vim.cmd 'wincmd p'
+                vim.cmd 'diffthis'
+              end)
+              return true
+            end,
+          }
+        end, { desc = 'git [d]iff against selected branch' })
       end,
     },
   },
